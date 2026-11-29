@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dist",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["tools/serve.py", "dist", "8080"],
+      "port": 8080
+    },
+    {
+      "name": "source",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["tools/serve.py", ".", "8081"],
+      "port": 8081
+    }
+  ]
+}

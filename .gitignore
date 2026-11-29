@@ -1,0 +1,10 @@
+dist/
+_site/
+vendor/
+mgba-src/
+# Never commit game files or saves
+*.gba
+*.gb
+*.gbc
+*.sav
+*.ss[0-9]

@@ -1,0 +1,79 @@
+name: Build & deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  MGBA_REPO: https://github.com/thenick775/mgba.git
+  MGBA_REF: feature/wasm
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve mGBA commit
+        id: mgba
+        run: |
+          sha=$(git ls-remote "$MGBA_REPO" "refs/heads/$MGBA_REF" | cut -f1)
+          test -n "$sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      # The WASM core takes ~10 min to build, so cache it per upstream commit + patch.
+      - name: Cache patched mGBA core
+        id: core-cache
+        uses: actions/cache@v4
+        with:
+          path: vendor/mgba
+          key: mgba-wasm-${{ steps.mgba.outputs.sha }}-${{ hashFiles('tools/patch-mgba.sh') }}
+
+      - name: Build patched mGBA WASM core
+        if: steps.core-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --filter=blob:none "$MGBA_REPO" mgba-src
+          git -C mgba-src checkout "${{ steps.mgba.outputs.sha }}"
+          bash tools/patch-mgba.sh mgba-src
+          docker build -t local-mgba/wasm:2.0 mgba-src/src/platform/wasm/docker
+          mkdir -p mgba-src/build-wasm && chmod 0777 mgba-src/build-wasm
+          docker run --rm -t -v "$PWD/mgba-src:/home/mgba/src" local-mgba/wasm:2.0
+          wasm=$(find mgba-src/build-wasm -name mgba.wasm -not -path '*/CMakeFiles/*' | head -n1)
+          test -n "$wasm" || { echo "mgba.wasm not found"; exit 1; }
+          out=$(dirname "$wasm")
+          mkdir -p vendor/mgba
+          cp "$out/mgba.js" "$out/mgba.wasm" vendor/mgba/
+          if [ -f "$out/mgba.data" ]; then cp "$out/mgba.data" vendor/mgba/; fi
+          grep -q readGuestMemory vendor/mgba/mgba.js || { echo "memory export missing from build"; exit 1; }
+          ls -la vendor/mgba
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Assemble site
+        run: python tools/build_site.py --out _site --require-core
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

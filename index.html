@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en" data-touch="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#111318">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>GBA Run Tracker</title>
+  <script src="coi.js"></script>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app" id="app" data-drawer="closed">
+    <!-- Emulator screen: top in portrait, left on desktop, full-screen in touch landscape -->
+    <section class="stage" aria-label="Emulator screen">
+      <div id="emulator-screen" class="screen" data-state="empty">
+        <div class="screen__placeholder">
+          <p data-core-status>Loading…</p>
+          <button type="button" class="primary" data-load-rom>Load .gba ROM</button>
+          <small>ROMs stay on this device (IndexedDB). They are never uploaded.</small>
+        </div>
+      </div>
+    </section>
+
+    <!-- Virtual controls (Android / touch) -->
+    <section class="touch" id="touch-controls" aria-label="Game controls">
+      <button type="button" class="shoulder shoulder--l" data-btn="l">L</button>
+      <button type="button" class="shoulder shoulder--r" data-btn="r">R</button>
+      <div class="dpad" role="group" aria-label="D-pad">
+        <span class="dpad__arm dpad__up"></span><span class="dpad__arm dpad__down"></span>
+        <span class="dpad__arm dpad__left"></span><span class="dpad__arm dpad__right"></span>
+      </div>
+      <div class="face">
+        <button type="button" class="round round--b" data-btn="b">B</button>
+        <button type="button" class="round round--a" data-btn="a">A</button>
+      </div>
+      <div class="sys">
+        <button type="button" class="pill" data-btn="select">Select</button>
+        <button type="button" class="pill" data-btn="start">Start</button>
+      </div>
+      <div class="tools">
+        <button type="button" data-action="ff-toggle" data-ff-label>1×</button>
+        <button type="button" data-action="save-state">Save</button>
+        <button type="button" data-action="load-state">Load</button>
+        <button type="button" data-action="fullscreen" aria-label="Fullscreen">⛶</button>
+        <button type="button" data-action="drawer" aria-label="Tracker">☰</button>
+      </div>
+    </section>
+
+    <!-- Tracker, ROM / save management, sync and settings -->
+    <aside class="panel" id="panel" aria-label="Tracker">
+      <form class="quicklog" data-quicklog>
+        <input name="message" autocomplete="off" placeholder="Quick Log: “caught a Pidgey lv 3 on Route 1, named Birb”" aria-label="Quick Log">
+        <button type="submit" class="primary">Log</button>
+      </form>
+      <div class="quicklog-preview" data-ql-preview hidden>
+        <p class="muted">Preview</p>
+        <ul data-ql-actions></ul>
+        <div class="row">
+          <button type="button" class="primary" data-ql-confirm>Confirm</button>
+          <button type="button" data-ql-cancel>Cancel</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <button type="button" data-load-rom>Load ROM</button>
+        <select data-rom-list aria-label="Cached ROMs"></select>
+        <button type="button" data-rom-delete title="Remove the selected ROM from this device">Remove</button>
+      </div>
+      <div class="toolbar">
+        <button type="button" data-action="save-state">Save state</button>
+        <button type="button" data-action="load-state">Load state</button>
+        <button type="button" data-action="ff-toggle" data-ff-label>1×</button>
+        <button type="button" data-sav-export>Export .sav</button>
+        <button type="button" data-sav-import>Import .sav</button>
+        <button type="button" data-action="fullscreen">Fullscreen</button>
+      </div>
+
+      <section class="tracker" id="tracker">
+        <div class="row">
+          <input data-run-name aria-label="Run name" class="grow">
+          <button type="button" data-undo>Undo</button>
+          <button type="button" data-new-run>New run</button>
+        </div>
+        <div class="row">
+          <label class="grow">Game
+            <select data-preset>
+              <option value="firered">FireRed (BPRE)</option>
+              <option value="rocket">FireRed: Rocket Edition</option>
+              <option value="cfru">CFRU hack (Unbound etc.), manual only</option>
+            </select>
+          </label>
+          <label class="switch"><input type="checkbox" data-polling> Live memory</label>
+        </div>
+        <p class="muted">Memory polling: <span data-poll-status></span></p>
+
+        <h3>Party</h3>
+        <ul class="mons" data-party></ul>
+        <details>
+          <summary>Box / not in party</summary>
+          <ul class="mons" data-others></ul>
+        </details>
+        <h3>Graveyard <span class="badge" data-graveyard-count>0</span></h3>
+        <ul class="mons mons--dead" data-graveyard></ul>
+        <div class="row">
+          <span class="grow">Found Revives: <strong data-revives></strong></span>
+          <button type="button" data-revive-found>+1 found</button>
+        </div>
+        <details>
+          <summary>Add manually</summary>
+          <form class="row wrap" data-add-mon>
+            <input name="name" placeholder="Nickname" required class="grow">
+            <input name="level" type="number" min="1" max="100" placeholder="Lv" style="width:4.5em">
+            <input name="location" placeholder="Location" class="grow">
+            <select name="origin"><option value="caught">Caught</option><option value="stolen">Stolen</option><option value="gift">Gift</option></select>
+            <button type="submit">Add</button>
+          </form>
+        </details>
+        <h3>Log</h3>
+        <ul class="events" data-events></ul>
+      </section>
+
+      <details class="card">
+        <summary>Sync (secret GitHub Gist)</summary>
+        <p class="muted">Syncs only the run JSON and, if ticked, your .sav as base64. ROMs, save states, API keys and the token itself are never sent. Secret gists are unlisted, not encrypted: anyone with the link can read them.</p>
+        <label>GitHub token (gist scope, stored on this device only)
+          <input type="password" data-gh-token autocomplete="off"></label>
+        <label>Gist ID (blank = create on first push)
+          <input data-gist-id autocomplete="off"></label>
+        <label class="switch"><input type="checkbox" data-gist-sav> Include .sav (base64)</label>
+        <label class="switch"><input type="checkbox" data-gist-auto> Auto-push 2 min after changes</label>
+        <div class="row">
+          <button type="button" data-gist-push>Push</button>
+          <button type="button" data-gist-pull>Pull</button>
+        </div>
+        <p class="muted" data-gist-status></p>
+      </details>
+
+      <details class="card">
+        <summary>Settings</summary>
+        <label>Quick Log AI
+          <select data-ai-provider>
+            <option value="none">Off (log text as a note)</option>
+            <option value="claude">Claude (Opus 5.5, low effort)</option>
+            <option value="gemini">Gemini</option>
+          </select></label>
+        <label>Anthropic API key (this device only)
+          <input type="password" data-key-anthropic autocomplete="off"></label>
+        <label>Gemini API key (this device only)
+          <input type="password" data-key-gemini autocomplete="off"></label>
+        <label>Gemini model
+          <input data-gemini-model placeholder="gemini-2.5-flash"></label>
+        <label>Touch controls
+          <select data-touch-mode>
+            <option value="auto">Auto</option>
+            <option value="on">Always show</option>
+            <option value="off">Hide</option>
+          </select></label>
+        <p class="muted">Keyboard: arrows = D-pad, X = A, Z = B, A = L, S = R, Enter = Start, Backspace = Select, hold Space = fast-forward, Tab = cycle 1×/2×/4×, F2 = save state, F4 = load state. Gamepads use the standard layout (triggers = fast-forward).</p>
+        <p class="muted" data-env-status></p>
+      </details>
+    </aside>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
