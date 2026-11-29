@@ -54,6 +54,7 @@ async function refreshRomList() {
 
 async function startRom(name) {
   try {
+    setStatus(`Starting ${name}…`);
     await emulator.start(name);
     settings.lastRom = name;
     saveSettings();
@@ -65,15 +66,28 @@ async function startRom(name) {
   }
 }
 
+let romBusy = false;
 async function loadRomFromDevice() {
-  const file = await pickFile('.gba,.gb,.gbc,.zip,.7z');
+  if (romBusy) return;
+  // No accept filter: Android doesn't know .gba and greys those files out.
+  const file = await pickFile('');
   if (!file) return;
+  romBusy = true;
+  const previous = coreStatus.textContent;
   try {
-    const name = await emulator.importRom(file);
+    const name = await importRomFile(file);
+    setStatus('Starting game…');
     await startRom(name);
   } catch (err) {
-    toast(err.message);
+    setStatus(previous);
+    toast(err.message, { timeout: 8000 });
+  } finally {
+    romBusy = false;
   }
+}
+
+function importRomFile(file) {
+  return emulator.importRom(file, setStatus);
 }
 
 // ---------- actions shared by touch, keyboard, gamepad and panel buttons ----------
@@ -158,7 +172,7 @@ $('[data-sav-export]').addEventListener('click', () => {
 });
 $('[data-sav-import]').addEventListener('click', async () => {
   if (!emulator.running) return toast('Load the matching ROM first');
-  const file = await pickFile('.sav,.srm');
+  const file = await pickFile(''); // Android greys out unknown types like .sav
   if (!file) return;
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes.length !== 128 * 1024 && !confirm(`This .sav is ${bytes.length} bytes (FireRed uses 131072). Import anyway?`)) return;
@@ -288,5 +302,8 @@ async function boot() {
   envStatus();
   emulator.addEventListener('error', (e) => toast(e.detail));
 }
+
+// Handle for debugging from the browser console.
+window.gbaDebug = { emulator, tracker, importRomFile, startRom };
 
 boot();
